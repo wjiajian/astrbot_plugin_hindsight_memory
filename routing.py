@@ -25,6 +25,18 @@ def bank_ids(config: Mapping[str, Any]) -> tuple[str, str]:
     return (str(config.get("bank_id") or "").strip(), str(config.get("shared_bank_id") or "").strip())
 
 
+def shared_routing_hint(config: Mapping[str, Any]) -> str | None:
+    """Say why the shared-bank route stays off, or None when it is usable."""
+    base, shared = bank_ids(config)
+    if not shared:
+        return None
+    if not base or base == shared:
+        return "shared_bank_id 必须与 bank_id 不同"
+    if not str(config.get("owner_platform_id") or "").strip():
+        return "缺少 owner_platform_id"
+    return None
+
+
 def _ids(raw: object) -> set[str]:
     if isinstance(raw, str):
         raw = raw.replace("，", ",").split(",")

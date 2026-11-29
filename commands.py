@@ -19,7 +19,12 @@ from .memory_formatter import (
 )
 
 
-logger = logging.getLogger(__name__)
+try:  # AstrBot's logger lands in the plugin log; tests import this module without it.
+    from astrbot.api import logger as _astrbot_logger
+except Exception:  # pragma: no cover - standalone import outside AstrBot
+    _astrbot_logger = None
+
+logger = _astrbot_logger if _astrbot_logger is not None else logging.getLogger(__name__)
 SALT_FILE = "salt.txt"
 STATE_FILE = "scope_state.json"
 STATE_VERSION = 2

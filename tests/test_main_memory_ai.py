@@ -290,6 +290,65 @@ class MainMemoryAiTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNotNone(value.tzinfo)
 
+    async def test_memory_off_turn_skips_the_llm_hook(self):
+        plugin = _hook_plugin({})
+        plugin.store = SimpleNamespace(is_scope_enabled=lambda key: False, is_private_scope=lambda key: False)
+        event = ExtraEvent("我喜欢 Redis 还是 Kafka 呢")
+        req = SimpleNamespace(contexts=[], extra_user_content_parts=[])
+
+        with patch.object(main, "_call_memory_ai", new=AsyncMock()) as call_ai, patch.object(
+            main, "run_recall_for_targets", new=AsyncMock()
+        ) as recall:
+            await plugin.on_waiting_llm_request(event)
+            self.assertIs(event.get_extra(main.TURN_ROUTE_EXTRA_KEY), False)
+            await plugin.on_llm_request(event, req)
+
+        call_ai.assert_not_called()
+        recall.assert_not_called()
+        plugin._client.assert_not_called()
+        self.assertEqual(req.extra_user_content_parts, [])
+
+    async def test_status_reports_shared_route_disabled_without_owner_platform(self):
+        plugin = _hook_plugin({"shared_bank_id": "shared"})
+        plugin._client = AsyncMock(
+            return_value=SimpleNamespace(check_status=AsyncMock(return_value=SimpleNamespace(message="ok")))
+        )
+        event = ExtraEvent("/hindsight status")
+        event.plain_result = lambda text: text
+
+        lines = [chunk async for chunk in plugin.hindsight_status(event)]
+
+        self.assertIn("共享路由未启用：缺少 owner_platform_id", "\n".join(lines))
+
+    async def test_private_mode_marks_conversations_opened_mid_mode(self):
+        marked = []
+        plugin = _hook_plugin(
+            {"bank_id": "local", "shared_bank_id": "shared", "owner_platform_id": "sample-qq", "owner_user_ids": "u1"}
+        )
+        plugin.store = SimpleNamespace(
+            is_scope_enabled=lambda key: True,
+            is_private_scope=lambda key: True,
+            is_private_conversation=lambda cid: False,
+            mark_private_conversation=lambda cid, private: marked.append((cid, private)),
+        )
+        plugin._context = SimpleNamespace(
+            conversation_manager=SimpleNamespace(get_curr_conversation_id=AsyncMock(return_value="conv-1"))
+        )
+        plugin._switching_modes = set()
+        event = ExtraEvent("私密话题")
+        event.get_platform_name = lambda: "onebot"
+        event.get_platform_id = lambda: "sample-qq"
+        event.get_sender_id = lambda: "u1"
+        event.is_private_chat = lambda: True
+        req = SimpleNamespace(
+            contexts=[], extra_user_content_parts=[], conversation=SimpleNamespace(cid="conv-1")
+        )
+
+        with patch.object(main, "run_recall_for_targets", new=AsyncMock(return_value="")):
+            await plugin.on_llm_request(event, req)
+
+        self.assertEqual(marked, [("conv-1", True)])
+
 
 class ExtraEvent:
     def __init__(self, message_str):

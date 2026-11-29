@@ -33,7 +33,7 @@ from .retention_policy import (
     precheck_ai_retention,
     should_write_raw_conversation,
 )
-from .routing import MemoryRoute, bank_ids, owner_mode_key, plan_memory_route
+from .routing import MemoryRoute, bank_ids, owner_mode_key, plan_memory_route, shared_routing_hint
 from .scope import MemoryScope, MemoryScopes, MissingScopeIdentityError, build_scopes_from_event
 
 
@@ -67,6 +67,10 @@ class HindsightMemoryPlugin(Star):
     async def initialize(self):
         # 陪伴插件通常已经加载完；注册一次之后由 on_llm_request 兜底重试。
         await self.companion_bridge.ensure_registered()
+        hint = shared_routing_hint(self.config)
+        if hint:
+            # Loads once per plugin start, so this is said once rather than per message.
+            _log_warning(f"Hindsight shared routing disabled: {hint}")
 
     async def terminate(self):
         await self.companion_bridge.disconnect()
@@ -87,8 +91,8 @@ class HindsightMemoryPlugin(Star):
         plan = _get_event_extra(event, TURN_ROUTE_EXTRA_KEY)
         if plan is None:
             plan = self._snapshot_plan(event)
+        conversation_id = getattr(getattr(req, "conversation", None), "cid", None)
         if plan and plan.mode_key:
-            conversation_id = getattr(getattr(req, "conversation", None), "cid", None)
             if plan.mode_key in self._switching_modes:
                 plan = None
             elif not await self._request_has_current_context(event, req):
@@ -100,8 +104,16 @@ class HindsightMemoryPlugin(Star):
         bridge = getattr(self, "companion_bridge", None)
         if bridge is not None:
             await bridge.ensure_registered()
-        if plan is None:
+        if not isinstance(plan, MemoryRoute):
+            # The waiting hook stores False when memory is off for this turn.
             return
+        if plan.private_mode is True and conversation_id:
+            # A conversation opened by /new during private mode never saw /私密.
+            try:
+                if self.store.is_private_conversation(conversation_id) is not True:
+                    self.store.mark_private_conversation(str(conversation_id), True)
+            except OSError as exc:
+                _log_warning(f"Hindsight could not mark the private conversation: {exc}")
 
         recent = recent_turns(getattr(req, "contexts", None), self._context_turns())
         _set_event_extra(event, RECENT_CONTEXT_EXTRA_KEY, recent)
@@ -226,6 +238,9 @@ class HindsightMemoryPlugin(Star):
                 lines.extend([f"当前记忆库：{plan.write_bank}", f"私密模式：{mode}"])
             status = await (await self._client()).check_status(plan.write_bank)
             lines.append(f"连接检查：{status.message}")
+            hint = shared_routing_hint(self.config)
+            if hint:
+                lines.append(f"共享路由未启用：{hint}")
         else:
             lines.append("连接检查：跳过，请先填写 api_key 和 bank_id。")
         yield event.plain_result("\n".join(lines))

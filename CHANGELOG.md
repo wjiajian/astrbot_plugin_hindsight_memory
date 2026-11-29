@@ -9,6 +9,11 @@
 
 ### 修正
 
+- 本轮不需要记忆时（插件关闭、配置不完整、`/hindsight off`、关掉了该 scope 的类型）不再走注入逻辑：以前排队钩子存下的「不记忆」标记会被当成路由对象，多调一次 LLM 并抛 `AttributeError: 'bool' object has no attribute 'read_targets'`。
+- 填了 `shared_bank_id` 却漏填 `owner_platform_id`（或它与 `bank_id` 同名）时，启动日志打一次 warning，`/hindsight status` 也会显示「共享路由未启用：…」，不再安静地退回本端库。
+- 私密模式期间用 AstrBot 的 `/new` 新开的对话也会记成私密对话，之后切回去不会写进共享库。
+- 状态文件不可读等 warning 改走 AstrBot 的 logger，能在 WebUI 日志里看到。
+
 - 修掉私密内容可能写进共享库的几处路径：
   - 消息在排队等会话锁期间被切到普通模式时，按**到达时**的模式处理——在宿主排队之前先固定本轮的路由。
   - `/结束私密` 之后手动切回旧的私密对话继续聊，这一轮仍然只写本端库（该对话在私密模式期间创建时就被记下来了）。

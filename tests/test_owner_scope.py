@@ -91,6 +91,14 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(plan.read_targets, (("local", tuple(scopes.primary.tags)),))
         self.assertEqual(plan.write_bank, "local")
 
+    def test_shared_routing_hint_names_what_is_missing(self):
+        from astrbot_plugin_hindsight_memory.routing import shared_routing_hint
+
+        self.assertIsNone(shared_routing_hint(self.config()))
+        self.assertIsNone(shared_routing_hint(self.config(shared_bank_id="")))
+        self.assertEqual(shared_routing_hint(self.config(owner_platform_id="")), "缺少 owner_platform_id")
+        self.assertIn("不同", shared_routing_hint(self.config(shared_bank_id="local")))
+
     def test_turn_plan_does_not_follow_later_mode_change(self):
         _, pending = self.plan(mode=True)
         _, following = self.plan(mode=False)
