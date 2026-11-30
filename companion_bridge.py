@@ -36,13 +36,14 @@ from collections.abc import Mapping
 import asyncio
 import hashlib
 import json
-import logging
 from pathlib import Path
 import time
 from typing import Any
 from uuid import uuid4
 
 import httpx
+
+from astrbot.api import logger
 
 from .retention_policy import (
     _bool_config,
@@ -96,8 +97,8 @@ MAX_WRITE_LOCKS = 512
 
 
 def _log_warning(message: str) -> None:
-    logger = logging.getLogger(__name__)
-    logger.warning(f"Hindsight {message}")
+    if logger is not None:
+        logger.warning(f"Hindsight {message}")
 
 
 def find_companion_api(context: Any, *, on_reject: Any = None) -> Any | None:

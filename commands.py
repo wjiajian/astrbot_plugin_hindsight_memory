@@ -4,10 +4,11 @@ import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 import json
-import logging
 import secrets
 import uuid
 from typing import Any, Sequence
+
+from astrbot.api import logger
 
 from .hindsight_client import HindsightClient, HindsightClientError
 from .memory_formatter import (
@@ -19,16 +20,15 @@ from .memory_formatter import (
 )
 
 
-try:  # AstrBot's logger lands in the plugin log; tests import this module without it.
-    from astrbot.api import logger as _astrbot_logger
-except Exception:  # pragma: no cover - standalone import outside AstrBot
-    _astrbot_logger = None
-
-logger = _astrbot_logger if _astrbot_logger is not None else logging.getLogger(__name__)
 SALT_FILE = "salt.txt"
 STATE_FILE = "scope_state.json"
 STATE_VERSION = 2
 STATE_MARKER_FILE = "scope_state.version"
+
+
+def _log_warning(message: str) -> None:
+    if logger is not None:
+        logger.warning(message)
 
 
 @dataclass
@@ -108,11 +108,11 @@ class PluginStateStore:
             text = self.state_path.read_text(encoding="utf-8")
         except FileNotFoundError:
             if self.marker_path.exists():
-                logger.warning("Hindsight scope state file is missing; shared routing paused")
+                _log_warning("Hindsight scope state file is missing; shared routing paused")
                 return None
             return ScopeSwitchState(disabled_scopes=set())
         except OSError as exc:
-            logger.warning("Hindsight scope state unavailable: %s", exc)
+            _log_warning(f"Hindsight scope state unavailable: {exc}")
             return None
         try:
             raw = json.loads(text)
@@ -126,7 +126,7 @@ class PluginStateStore:
             if raw.get("version") != STATE_VERSION and self.marker_path.exists():
                 raise ValueError("scope state version is missing or unknown")
         except ValueError as exc:
-            logger.warning("Hindsight scope state unavailable: %s", exc)
+            _log_warning(f"Hindsight scope state unavailable: {exc}")
             return None
         return ScopeSwitchState(
             disabled_scopes={str(item) for item in disabled},

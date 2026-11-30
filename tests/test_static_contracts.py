@@ -99,6 +99,20 @@ class StaticContractTests(unittest.TestCase):
         self.assertNotIn("text_chat", source)
         self.assertNotIn("get_using_provider", source)
 
+    def test_plugin_modules_log_only_through_astrbot_logger(self):
+        # Marketplace review rejects stdlib/third-party logging; use astrbot.api.logger.
+        for path in sorted(ROOT.glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                names = []
+                if isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    names = [node.module]
+                for name in names:
+                    root = name.split(".")[0]
+                    self.assertNotIn(root, {"logging", "loguru", "structlog"}, f"{path.name} imports {name}")
+
     def test_plugin_modules_do_not_use_absolute_import_fallbacks(self):
         main_source = (ROOT / "main.py").read_text(encoding="utf-8")
         commands_source = (ROOT / "commands.py").read_text(encoding="utf-8")

@@ -8,7 +8,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
-from astrbot_plugin_hindsight_memory import commands, scope
+sys.path.insert(0, str(ROOT / "tests"))
+import astrbot_stub  # noqa: E402,F401  (plugin modules import astrbot.api.logger)
+from astrbot_plugin_hindsight_memory import commands, scope  # noqa: E402
 
 SENDER = "sample-owner"
 PLATFORM = "sample-qq"

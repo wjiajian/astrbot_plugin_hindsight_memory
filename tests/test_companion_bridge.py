@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PARENT = ROOT.parent
 if str(PARENT) not in sys.path:
     sys.path.insert(0, str(PARENT))
+sys.path.insert(0, str(ROOT / "tests"))
+import astrbot_stub  # noqa: E402,F401  (plugin modules import astrbot.api.logger)
 
 from astrbot_plugin_hindsight_memory.companion_bridge import (  # noqa: E402
     BEGIN_RESERVED,
